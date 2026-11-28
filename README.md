@@ -233,18 +233,15 @@ Compiled with `g++ -std=c++11 -O3 -Wall -Wextra` on a 2,000,000-packet run (`0.2
 2. **Why Raw FIFO Average Per Call Is Lower (`66.57` vs. `102.78`):** When `ClassicFifoChannel` is full, it increments `dropped` and returns early without executing `process_payload_work` or updating the ring. Calling a drop path is cheap per attempt, but useless when packets are lost.
 3. **Scope & Limitations:** This is a single-threaded C++11 simulation using `rdtsc` cycle counters in user space. Ring overwrite behavior under a slow consumer, multi-threaded contention (`std::atomic`), realistic arrival distributions (Poisson/Pareto), and hardware/RTOS profiling are separate steps beyond this synthetic benchmark.
 
-## Benchmark Results — Equal Capacity Run (2,000,000 Packets, 80% Burst Duty Cycle, 256 vs. 256 Slots)
+## Benchmark Results — Equal Capacity (`phase_negentropy_fifo_benchmark_256`, 2,000,000 Packets, 80% Burst Duty Cycle)
 
-Compiled with `g++ -std=c++11 -O3 -Wall -Wextra` on a 2,000,000-packet run (`0.2658 s` total execution time). Both `NegentropicPhaseRouter<256>` and `ClassicFifoChannel<256>` use identical 256-slot cache-aligned (`alignas(64)`) static storage and power-of-two bitmask indexing (`& (Cap - 1)`), eliminating buffer-size asymmetry from the comparison.
+Compiled with `g++ -std=c++11 -O3 -Wall -Wextra` on a 2,000,000-packet run (`0.238 s` total execution time). Both `NegentropicPhaseRouter<256>` and `ClassicFifoChannel<256>` use matching 256-slot cache-aligned (`alignas(64)`) buffers and power-of-two bitmask indexing (`& (Cap - 1)`), removing buffer-capacity differences between the two implementations.
 
 | Metric | Elvarion Phase (`RingSize = 256`) | Classic FIFO (`Cap = 256`) | Engineering Takeaway |
 | :--- | :--- | :--- | :--- |
-| **Delivered Packets** | `2,000,000 / 2,000,000` (`100.00%`) | `800,032 / 2,000,000` (`40.00%`) | **2.5x higher packet delivery** even at equal 256-slot capacity |
-| **Dropped (Tail-Drop)** | `0` | `1,199,968` | Expanding FIFO from 32 to 256 slots still yields `59.998%` tail-drop loss under sustained burst |
-| **Priority Packets Lost** | `0` | `79,997` | Priority fast-path preserves `100%` of urgent frames (`priority >= 8`) |
-| **Cycles (min / avg / max)** | `45 / 114.35 / 117,644` | `27 / 74.87 / 93,984` | Lower raw FIFO avg reflects early-return drops without executing payload work |
-| **Cycles per Delivered Packet** | **`114.35`** | **`187.17`** | **~38.9% fewer cycles** per successfully delivered packet |
-| **Cycle Spikes (`> 1200`)** | `405` | `274` | Full payload work across all 2M packets plus user-space OS scheduling jitter |
-
-### Takeaway with Both Runs Side by Side
-- Matching FIFO's buffer size to the ring (`256 vs. 256`) produces the exact same delivery (`800,032`) and drop counts (`1,199,968` total, `79,997` priority), confirming that the advantage comes from congestion/priority handling and routing logic rather than buffer count alone.
+| **Delivered Packets** | `2,000,000 / 2,000,000` (`100.00%`) | `800,256 / 2,000,000` (`40.01%`) | **~2.50x higher packet delivery** under equal 256-slot capacity |
+| **Dropped (Tail-Drop)** | `0` | `1,199,744` | `59.987%` tail-drop loss on FIFO even with a 256-slot buffer |
+| **Priority Packets Lost** | `0` | `79,982` | Priority fast-path preserves `100%` of urgent frames (`priority >= 8`) |
+| **Cycles (min / avg / max)** | `45 / 103.69 / 92,881` | `27 / 66.40 / 92,985` | Lower FIFO call average reflects early-return drops without payload work |
+| **Cycles per Delivered Packet** | **`103.69`** | **`165.94`** | **~37.5% fewer cycles** per successfully delivered packet |
+| **Cycle Spikes (`> 1200`)** | `369` | `210` | Active payload work across all 2M packets plus user-space OS scheduling jitter |
