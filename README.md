@@ -245,3 +245,36 @@ Compiled with `g++ -std=c++11 -O3 -Wall -Wextra` on a 2,000,000-packet run (`0.2
 | **Cycles (min / avg / max)** | `45 / 103.69 / 92,881` | `27 / 66.40 / 92,985` | Lower FIFO call average reflects early-return drops without payload work |
 | **Cycles per Delivered Packet** | **`103.69`** | **`165.94`** | **~37.5% fewer cycles** per successfully delivered packet |
 | **Cycle Spikes (`> 1200`)** | `369` | `210` | Active payload work across all 2M packets plus user-space OS scheduling jitter |
+
+
+## 9D Impulse & Sustained Shock Duel (`SHOCK_AMP = 150.0`)
+
+### What PRSL Is—and What "Duel" Means Here
+
+**PRSL (Phase-Resonant System Logic)** is a nonlinear, zero-allocation state estimation mechanism built around phase dynamics rather than a linear covariance update. Each state dimension tracks its own value, phase angle, and resonance state against a shared `global_phase` clock, using bounded trigonometric and hyperbolic functions (`atan2`, `tanh`, and cosine phase lock) to regulate how strongly a measurement pulls the estimate.
+
+The **"duel"** is a controlled 30-seed Monte Carlo stress test pitting PRSL against a standard per-axis `SimpleKalman` filter (`DIM = 9`, `f = 144 Hz`, `1000` steps) under a severe synthetic sensor shock (`SHOCK_AMP = 150.0f` for `SHOCK_LEN = 15` steps starting at `t = 300`, on top of `0.15f` Gaussian measurement noise around a `1.0f` baseline). Splitting each run into `PRE`, `DURING`, and `POST` windows isolates how each filter behaves before, during, and after a large impulse hit.
+
+This benchmark complements the 30-seed Monte Carlo evaluation by isolating filter behavior across those three operational regimes. It gives engineers a fast, reproducible test to inspect the trade-off between peak impulse attenuation and post-shock baseline recovery, and to evaluate where phase-resonant filtering fits mission profiles.
+
+### Why This Duel Matters for Mission Profiles
+
+* **Peak impulse containment (`DURING`):** Under severe transient spikes, sensor shocks, or burst anomalies (`SHOCK_AMP = 150.0f` over `15` steps across `9` dimensions), nonlinear phase coupling curbs estimator pull without relying on brittle, hand-tuned `if` outlier gates.
+* **Deterministic, zero-allocation execution:** Fixed-size arrays (`std::array<float, 9>`) and bounded arithmetic avoid heap allocations, fragmentation, and timing jitter—key traits for power-, thermal-, and compute-constrained platforms such as deep-space telemetry, Mars relay/avionics loops, autonomous robotics, and multi-channel sensor monitoring.
+* **Transparent `DURING` vs. `POST` trade-off:** Rather than hiding recovery lag, the breakdown shows where phase-locked damping wins (during sustained shocks and across the full run) and where a linear filter settles faster once the impulse clears (`POST`), helping engineers choose or pair estimators for specific fault profiles.
+
+### 30-Seed Results (`SHOCK_AMP = 150.0`, `SHOCK_LEN = 15`, `DIM = 9`)
+
+| Phase | PRSL RMSE (`Mean ± StdDev`) | SimpleKalman RMSE (`Mean ± StdDev`) | Win Rate (`PRSL < Kalman`) | Engineering Takeaway |
+| :--- | :---: | :---: | :---: | :--- |
+| **PRE** | `0.0935 ± 0.0020` | `0.0742 ± 0.0016` | `0 / 30` | In stationary Gaussian noise without shocks, the linear filter has lower error. |
+| **DURING** | **`123.1930 ± 0.6385`** | `136.7659 ± 0.0131` | **`30 / 30`** | PRSL reduces peak shock RMSE across all 30 seeds (`115.6817 ± 0.2079` with `ASYM_V2`). |
+| **POST** | `6.6834 ± 0.0366` | `4.4051 ± 0.0015` | `0 / 30` | After shock removal, phase shift and elevated resonance create a longer relaxation tail. |
+| **TOTAL** | **`15.5123 ± 0.0232`** *(ASYM_V2)* | `17.1426 ± 0.0017` | **`30 / 30`** | Overall RMSE remains lower across all 30 seeds (`16.0702 ± 0.0689` in baseline PRSL). |
+
+### How Engineers Can Run and Verify It
+
+1. **Build and run (C++11, `-O2`):**
+   ```bash
+   g++ -std=c++11 -O2 prsl_vs_kalman_30seeds.cpp -o duel30
+   ./duel30
