@@ -1,0 +1,296 @@
+// PRSL vs Kalman â€” 9D Impulse & Sustained Shock Duel (ASYM_V2, 30-Seed Monte Carlo)
+// Compile: g++ -std=c++11 -O2 prsl_vs_kalman_asym_v2.cpp -o duel30_v2
+
+#include <iostream>
+#include <array>
+#include <vector>
+#include <cmath>
+#include <random>
+#include <iomanip>
+#include <string>
+
+// ==================== PRSL (ASYM_V2) ====================
+template <size_t DIM>
+class PRSL {
+public:
+    static constexpr float PHI_INV = 0.618033988749895f;
+    static constexpr float TWO_PI  = 6.283185307179586f;
+
+    std::array<float, DIM> value;
+    std::array<float, DIM> phase;
+    std::array<float, DIM> resonance;
+    float global_phase;
+
+    PRSL() { reset(); }
+
+    void reset() {
+        value.fill(0.0f);
+        phase.fill(0.0f);
+        resonance.fill(1.0f);
+        global_phase = 0.0f;
+    }
+
+    void update(const std::array<float, DIM>& meas, float dt, float freq = 144.0f) {
+        float phase_step = TWO_PI * freq * dt;
+        global_phase += phase_step;
+        if (global_phase > TWO_PI) global_phase -= TWO_PI;
+
+        for (size_t i = 0; i < DIM; ++i) {
+            float err = meas[i] - value[i];
+            float abs_err = std::fabs(err);
+            float target_res = 1.0f + abs_err;
+            if (target_res > 8.0f) target_res = 8.0f;
+
+            bool recovering = (resonance[i] > 1.05f) && (abs_err < resonance[i] * 0.5f);
+
+            float phase_err = std::atan2(err, resonance[i] + 1e-6f);
+            float delta = phase_err - phase[i];
+            delta -= TWO_PI * std::floor((delta + 3.14159265f) / TWO_PI);
+
+            float lock = 0.5f + 0.5f * std::cos(phase[i] - global_phase);
+
+            if (recovering) {
+                // Brze smirivanje faze i rezonance kada signal padne posle udara
+                phase[i] += 0.5f * delta;
+                float cool_rate = 0.35f;
+                resonance[i] += (1.0f + abs_err - resonance[i]) * cool_rate;
+                if (resonance[i] < 1.0f) resonance[i] = 1.0f;
+
+                // Kontrolisan korak oporavka bez preletanja cilja
+                float step = err * (0.45f + 0.35f * lock);
+                if (std::fabs(step) > abs_err) {
+                    step = err;
+                }
+                value[i] += step;
+            } else {
+                // Standardni nelinearni rezim tokom rasta ili udara
+                float mod = PHI_INV * std::tanh(delta * 1.618034f);
+                phase[i] += mod * phase_step;
+                value[i] += err * lock * PHI_INV;
+
+                float heat_rate = 1.0f - PHI_INV;
+                resonance[i] = PHI_INV * resonance[i] + heat_rate * target_res;
+            }
+
+            if (resonance[i] > 8.0f) resonance[i] = 8.0f;
+        }
+    }
+
+    float coherence() const {
+        float s = 0.0f;
+        for (size_t i = 0; i < DIM; ++i)
+            s += std::cos(phase[i] - global_phase);
+        return 0.5f + 0.5f * (s / float(DIM));
+    }
+};
+
+// ==================== Simple Kalman (1D per axis) ====================
+template <size_t DIM>
+class SimpleKalman {
+public:
+    std::array<float, DIM> x;
+    std::array<float, DIM> p;
+    float q, r;
+
+    SimpleKalman(float process_noise = 0.01f, float meas_noise = 0.05f)
+        : q(process_noise), r(meas_noise) {
+        reset();
+    }
+
+    void reset() {
+        x.fill(0.0f);
+        p.fill(1.0f);
+    }
+
+    void update(const std::array<float, DIM>& meas) {
+        for (size_t i = 0; i < DIM; ++i) {
+            p[i] += q;
+            float k = p[i] / (p[i] + r);
+            x[i] += k * (meas[i] - x[i]);
+            p[i] *= (1.0f - k);
+        }
+    }
+};
+
+// ==================== Per-Seed Phase Metrics ====================
+struct PhaseMetrics {
+    double abs_sum = 0.0;
+    double sq_sum  = 0.0;
+    size_t count   = 0;
+
+    void add(double err) {
+        abs_sum += std::fabs(err);
+        sq_sum  += err * err;
+        ++count;
+    }
+
+    double mae() const {
+        return count == 0 ? 0.0 : abs_sum / static_cast<double>(count);
+    }
+
+    double rmse() const {
+        return count == 0 ? 0.0 : std::sqrt(sq_sum / static_cast<double>(count));
+    }
+};
+
+// ==================== Multi-Seed Stats ====================
+struct SeedStats {
+    std::vector<double> vals;
+
+    void push(double v) { vals.push_back(v); }
+
+    double mean() const {
+        if (vals.empty()) return 0.0;
+        double s = 0.0;
+        for (double v : vals) s += v;
+        return s / static_cast<double>(vals.size());
+    }
+
+    double stddev() const {
+        if (vals.size() < 2) return 0.0;
+        double m = mean();
+        double sq = 0.0;
+        for (double v : vals) {
+            double d = v - m;
+            sq += d * d;
+        }
+        return std::sqrt(sq / static_cast<double>(vals.size() - 1));
+    }
+};
+
+struct AlgoAggregate {
+    SeedStats pre_mae, pre_rmse;
+    SeedStats during_mae, during_rmse;
+    SeedStats post_mae, post_rmse;
+    SeedStats total_mae, total_rmse;
+};
+
+void print_row(const std::string& phase,
+               const SeedStats& prsl_m, const SeedStats& kal_m,
+               const SeedStats& prsl_r, const SeedStats& kal_r) {
+    std::cout << std::left << std::setw(6) << phase << " | "
+              << std::right << std::setw(8) << prsl_m.mean() << " +/- " << std::setw(6) << prsl_m.stddev() << " | "
+              << std::setw(8) << kal_m.mean()  << " +/- " << std::setw(6) << kal_m.stddev()  << " || "
+              << std::setw(8) << prsl_r.mean() << " +/- " << std::setw(6) << prsl_r.stddev() << " | "
+              << std::setw(8) << kal_r.mean()  << " +/- " << std::setw(6) << kal_r.stddev()  << "\n";
+}
+
+// ==================== Main 30-Seed Duel ====================
+int main() {
+    const size_t DIM        = 9;
+    const int SEEDS           = 30;
+    const int STEPS           = 1000;
+    const int FIRST_SHOCK_AT  = 300;
+    const int SHOCK_LEN       = 15;
+    const int SHOCK_EVERY     = 0;
+    const float SHOCK_AMP     = 150.0f;
+    const float NOISE_STD     = 0.15f;
+    const int period          = (SHOCK_EVERY > 0) ? SHOCK_EVERY : 1;
+
+    AlgoAggregate prsl_agg, kal_agg;
+    int prsl_total_rmse_wins = 0;
+    int prsl_during_rmse_wins = 0;
+    int prsl_post_rmse_wins = 0;
+
+    std::array<float, DIM> truth;
+    truth.fill(1.0f);
+
+    for (int s = 0; s < SEEDS; ++s) {
+        PRSL<DIM> prsl;
+        SimpleKalman<DIM> kalman(0.02f, 0.08f);
+
+        std::mt19937 rng(static_cast<unsigned int>(42 + s * 101));
+        std::normal_distribution<float> noise(0.0f, NOISE_STD);
+
+        PhaseMetrics p_pre, p_during, p_post, p_total;
+        PhaseMetrics k_pre, k_during, k_post, k_total;
+
+        int last_shock_end = -1;
+
+        for (int t = 0; t < STEPS; ++t) {
+            bool in_shock = false;
+            if (t >= FIRST_SHOCK_AT) {
+                if (SHOCK_EVERY <= 0) {
+                    in_shock = (t < FIRST_SHOCK_AT + SHOCK_LEN);
+                } else {
+                    int rel = (t - FIRST_SHOCK_AT) % period;
+                    in_shock = (rel < SHOCK_LEN);
+                }
+            }
+            if (in_shock) {
+                last_shock_end = t;
+            }
+
+            std::array<float, DIM> meas = truth;
+            for (size_t i = 0; i < DIM; ++i) {
+                meas[i] += noise(rng);
+                if (in_shock) {
+                    meas[i] += SHOCK_AMP;
+                }
+            }
+
+            prsl.update(meas, 0.001f);
+            kalman.update(meas);
+
+            for (size_t i = 0; i < DIM; ++i) {
+                double e_prsl = static_cast<double>(truth[i] - prsl.value[i]);
+                double e_kal  = static_cast<double>(truth[i] - kalman.x[i]);
+
+                p_total.add(e_prsl);
+                k_total.add(e_kal);
+
+                if (t < FIRST_SHOCK_AT) {
+                    p_pre.add(e_prsl);
+                    k_pre.add(e_kal);
+                } else if (in_shock) {
+                    p_during.add(e_prsl);
+                    k_during.add(e_kal);
+                } else if (last_shock_end >= 0 && t > last_shock_end) {
+                    p_post.add(e_prsl);
+                    k_post.add(e_kal);
+                }
+            }
+        }
+
+        prsl_agg.pre_mae.push(p_pre.mae());
+        prsl_agg.pre_rmse.push(p_pre.rmse());
+        prsl_agg.during_mae.push(p_during.mae());
+        prsl_agg.during_rmse.push(p_during.rmse());
+        prsl_agg.post_mae.push(p_post.mae());
+        prsl_agg.post_rmse.push(p_post.rmse());
+        prsl_agg.total_mae.push(p_total.mae());
+        prsl_agg.total_rmse.push(p_total.rmse());
+
+        kal_agg.pre_mae.push(k_pre.mae());
+        kal_agg.pre_rmse.push(k_pre.rmse());
+        kal_agg.during_mae.push(k_during.mae());
+        kal_agg.during_rmse.push(k_during.rmse());
+        kal_agg.post_mae.push(k_post.mae());
+        kal_agg.post_rmse.push(k_post.rmse());
+        kal_agg.total_mae.push(k_total.mae());
+        kal_agg.total_rmse.push(k_total.rmse());
+
+        if (p_total.rmse() < k_total.rmse()) ++prsl_total_rmse_wins;
+        if (p_during.rmse() < k_during.rmse()) ++prsl_during_rmse_wins;
+        if (p_post.rmse() < k_post.rmse()) ++prsl_post_rmse_wins;
+    }
+
+    std::cout << std::fixed << std::setprecision(4);
+    std::cout << "[VER: ASYM_V2]\n";
+    std::cout << "=== 30-SEED MONTE CARLO DUEL (SHOCK_AMP = " << SHOCK_AMP
+              << ", SHOCK_LEN = " << SHOCK_LEN << ", DIM = " << DIM << ") ===\n\n";
+    std::cout << "Phase  |     PRSL MAE      |    Kalman MAE     ||     PRSL RMSE     |    Kalman RMSE\n";
+    std::cout << "-------+-------------------+-------------------++-------------------+------------------\n";
+
+    print_row("PRE",    prsl_agg.pre_mae,    kal_agg.pre_mae,    prsl_agg.pre_rmse,    kal_agg.pre_rmse);
+    print_row("DURING", prsl_agg.during_mae, kal_agg.during_mae, prsl_agg.during_rmse, kal_agg.during_rmse);
+    print_row("POST",   prsl_agg.post_mae,   kal_agg.post_mae,   prsl_agg.post_rmse,   kal_agg.post_rmse);
+    print_row("TOTAL",  prsl_agg.total_mae,  kal_agg.total_mae,  prsl_agg.total_rmse,  kal_agg.total_rmse);
+
+    std::cout << "\n=== WIN RATE (PRSL < SimpleKalman RMSE across " << SEEDS << " seeds) ===\n";
+    std::cout << "DURING phase wins : " << prsl_during_rmse_wins << " / " << SEEDS << "\n";
+    std::cout << "POST phase wins   : " << prsl_post_rmse_wins   << " / " << SEEDS << "\n";
+    std::cout << "TOTAL RMSE wins   : " << prsl_total_rmse_wins  << " / " << SEEDS << "\n";
+
+    return 0;
+}
