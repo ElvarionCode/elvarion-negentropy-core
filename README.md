@@ -327,6 +327,16 @@ Why This Matters (Practical Potential)
 
     Falsifiable Challenge via Reproducible Numbers: Instead of endless theory debates, anyone skeptical can tweak parameters, change the seed, or load the CPU and compare dB noise compression, lock time, and residual error histograms on their own machine.
 
+### 📊 Measurable Metrics (`multi_phi_lock32seed.cpp`)
 
+🏆 **Seed Sweep Result:** **32 / 32 wins (`100.0%`)** over a standard digital PLL across 32 distinct noise seeds (`4096` samples per run @ `4096 Hz`, `zero-heap`, `alignas(32)`).
+
+| Metric | Single Seed (`20261205ULL`) | 32-Seed Sweep (Avg / Min..Max) | Takeaway |
+| :--- | :---: | :---: | :--- |
+| **Wins (Multi-Phi vs. PLL)** | — | **32 / 32 (100.0%)** | Consistent edge across every tested noise realization |
+| **SNR Advantage / Compression** | **+9.53 dB** | **+9.49 dB** (`+9.23 .. +9.62 dB`) | Cleaner output and strong residual noise suppression |
+| **Lock Time** | **5.37 ms** (vs. `17.33 ms`) | **5.54 ms** (`5.37 .. 7.08 ms`) | ~3× faster lock, with all 32/32 landing in the `0.00–100.00 ms` bin |
+| **Coherence (`r`)** | **1.000** | **1.000** (`1.000 .. 1.000`) | Tight phase lock across `89 / 144 / 233 Hz` harmonics |
+| **Hardware Cycles (`__rdtsc()`)** | `6569` avg / `93926` max | Measured per sample in `O(1)` step | Real cycle-level visibility on x86 hardware |
 
 
