@@ -340,3 +340,36 @@ Why This Matters (Practical Potential)
 | **Hardware Cycles (`__rdtsc()`)** | `6569` avg / `93926` max | Measured per sample in `O(1)` step | Real cycle-level visibility on x86 hardware |
 
 
+# Multi-Phi Cascade (`89 / 144 / 233 / 377 Hz`) — Bonus Module
+
+## Introduction
+`MultiPhiCascade` is an experimental C++17 resonant cascade module designed to track and synthesize a four-harmonic signal (`89, 144, 233, and 377 Hz`) under heavy broadband noise. It is built for low latency, predictable execution with zero heap allocations (`Zero-Heap`), `alignas(32)` memory alignment, and per-sample cycle profiling via `RDTSC`.
+
+## Architectural Basis
+* **Harmonic set and weights:** Four channels at `89 Hz`, `144 Hz`, `233 Hz`, and `377 Hz` weighted by `{0.34, 0.30, 0.21, 0.15}`.
+* **Sequential $\Phi$-attenuation:** Each harmonic's phase error passes through four cascaded $\Phi$-attenuation stages ($\Phi^{-1} \approx 0.618$) to dampen transient and random disturbances inside the loop.
+* **Lock-aware damping (`lock_damp`):** Once a harmonic reaches high coherence (`>= 0.95`), loop gain is damped to reduce phase jitter and stabilize synthesis.
+* **Cascaded residual suppression:** The residual `in_s - syn` is further attenuated through $\Phi$-stages before output, while per-harmonic coherence is smoothed toward `1.000`.
+* **Deterministic execution:** Fixed-size `std::array` storage, `alignas(32)` structs, and $O(1)$ per-sample processing at `4096 Hz`.
+
+## Results (`4096 Hz`, `4096` samples, `32`-seed Monte Carlo sweep)
+* **Single seed (`20261205`):**
+  * Output SNR: **`12.74 dB`** (vs. `-3.35 dB` raw input and `11.08 dB` for `Classic 4T PLL`)
+  * SNR Gain: **`+16.08 dB`** (vs. `+14.43 dB` for `Classic 4T PLL`)
+  * RMS Noise: **`0.09`** (vs. `0.54` input and `0.10` for `Classic 4T PLL`)
+  * Lock time: **`1.22 ms`** (well below the `4.00 ms` threshold)
+  * Coherence (`avg / min`): **`0.992 / 0.984`**
+  * Cycle count (`RDTSC`): **`1753`** avg / `15090` max cycles per sample
+* **32-seed sweep:**
+  * Wins vs. `Classic 4T PLL`: **`31 / 32` (`96.9%`)**
+  * Average SNR Gain: **`+15.48 dB`** (`+14.34 .. +16.93 dB`)
+  * Average Lock time: **`1.23 ms`** (`1.22 .. 1.46 ms`)
+  * Average Coherence $r$: **`0.988`** (`0.974 .. 0.997`)
+  * Relative compression vs. PLL: **`+1.44 dB`** average (`-0.88 .. +3.53 dB`)[cite: 5]
+
+## Potential Applications
+* **Embedded DSP and real-time signal nodes:** Tracking multi-tone components and synthesizing a steady reference signal under strict memory limits and an $O(1)$ cycle budget.
+* **Experimental nonlinear feedback studies:** Comparing classical PI/PLL loops against cascaded $\Phi$-attenuation schedules across noise levels and observation windows.
+* **Rapid prototyping in C++17 benchmarks:** Reusing the module as a standalone header (`multi_phi_cascade.hpp`) for testing lock speed, coherence, and cycle counts on x86/x86_64 targets.
+
+> **Scope Note:** These results come from a synthetic simulation (`4096 Hz`, `gauss(0.55)` noise) benchmarked against a baseline `ClassicMultiTonePll` model and are intended as an experimental repository bonus rather than a substitute for independent real-channel validation[cite: 5].
