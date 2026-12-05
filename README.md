@@ -319,7 +319,14 @@ Instead of abstract claims, this module provides a reproducible local benchmark 
 g++ -O3 -march=native -ffast-math -std=c++17 multi_phi_lock.cpp -o multi_phi_lock
 ./multi_phi_lock
 
-## Why This Matters (Practical Potential)
-* **Fast DSP & Control-Loop Testbench:** Zero heap allocations and a deterministic per-sample step make it straightforward to extract as a standalone header or module for periodic or multi-harmonic real-time signal processing.
-* **Direct Path to HIL, Microcontrollers & DSP:** Clean math with no heavy external dependencies (beyond the standard library and `__rdtsc()` for x86 timing) makes porting to embedded C++ or wiring up a real input stream practical.
-* **Falsifiable Challenge via Reproducible Numbers:** Instead of endless theory debates, anyone skeptical can tweak parameters, change the seed, or load the CPU and compare `dB` noise compression, lock time, and residual error histograms on their own machine.
+Why This Matters (Practical Potential)
+
+    Fast DSP & Control-Loop Testbench: Zero heap allocations and a deterministic per-sample step make it straightforward to extract as a standalone header or module for periodic or multi-harmonic real-time signal processing.
+
+    Direct Path to HIL, Microcontrollers & DSP: Clean math with no heavy external dependencies (beyond the standard library and __rdtsc() for x86 timing) makes porting to embedded C++ or wiring up a real input stream practical.
+
+    Falsifiable Challenge via Reproducible Numbers: Instead of endless theory debates, anyone skeptical can tweak parameters, change the seed, or load the CPU and compare dB noise compression, lock time, and residual error histograms on their own machine.
+
+
+
+
