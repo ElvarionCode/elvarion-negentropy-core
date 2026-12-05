@@ -302,3 +302,24 @@ This code is a **numerical and dynamical model** for studying phase synchronizat
 The simulation shows that in a rotating reference frame, sufficient coupling and damping allow the oscillator network to cross the `0.85` coherence threshold and reverse the tracked index from decline to growth. The console plot with the `0.85` threshold marker makes the transition easy to inspect directly in a terminal without external dependencies.
 
 In the current version, the state index acts as a regime readout and does not feed back into oscillator parameters. Next steps for this module include adding phase noise, closing the feedback loop (so state changes affect coupling or resistance), and exporting metrics to CSV for further analysis.
+# Multi-Phi Lock (`multi_phi_lock.cpp`) — Resonant Regeneration Benchmark
+
+A deterministic, **zero-heap**, `alignas(32)` C++17 core comparing a **Multi-Phi harmonic phase-locking engine** (`89 / 144 / 233 Hz`, golden-ratio $\Phi$ scaling, coherence threshold $r > 0.85$) against a **Standard Digital PLL** under identical noisy conditions, complete with real-time **SNR / dB compression metrics**, a **residual noise histogram**, and hardware **`__rdtsc()`** cycle counters.
+
+Instead of abstract claims, this module provides a reproducible local benchmark that anyone can compile, run, and challenge on real silicon.
+
+## Key Engineering Properties
+* **Zero-Heap & Cache-Aligned (`alignas(32)`):** Fixed-size stack structures and aligned buffers with zero dynamic allocations inside the signal loop, suited for low-latency and SIMD-friendly execution.
+* **Deterministic Reproducibility:** Uses a seeded `xorshift64*` PRNG so every benchmark run produces repeatable noise, SNR gain, noise compression (`dB`), and residual error histograms.
+* **Hardware Cycle Telemetry (`__rdtsc()`):** Measures per-sample CPU cycles (average and peak) with `lfence` serialization barriers after a cache warmup pass, exposing real execution cost and jitter on x86 hardware.
+* **Side-by-Side Falsifiability:** Benchmarks a standard digital PLL directly against Multi-Phi Lock on the same sample stream (`4096` samples, `4096 Hz` sample rate) with lock time, RMS error, and `dB` advantage printed in one compact report.
+
+## Quick Build & Run
+```bash
+g++ -O3 -march=native -ffast-math -std=c++17 multi_phi_lock.cpp -o multi_phi_lock
+./multi_phi_lock
+
+## Why This Matters (Practical Potential)
+* **Fast DSP & Control-Loop Testbench:** Zero heap allocations and a deterministic per-sample step make it straightforward to extract as a standalone header or module for periodic or multi-harmonic real-time signal processing.
+* **Direct Path to HIL, Microcontrollers & DSP:** Clean math with no heavy external dependencies (beyond the standard library and `__rdtsc()` for x86 timing) makes porting to embedded C++ or wiring up a real input stream practical.
+* **Falsifiable Challenge via Reproducible Numbers:** Instead of endless theory debates, anyone skeptical can tweak parameters, change the seed, or load the CPU and compare `dB` noise compression, lock time, and residual error histograms on their own machine.
