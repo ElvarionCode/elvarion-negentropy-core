@@ -1,0 +1,126 @@
+#include <iostream>
+#include <vector>
+#include <cmath>
+#include <numeric>
+#include <iomanip>
+#include <algorithm>
+
+namespace elvarion_biophysics {
+
+constexpr double PI = 3.14159265358979323846;
+constexpr double TWO_PI = 2.0 * PI;
+constexpr double PHI = 1.6180339887498948482;
+constexpr double BASE_FREQ = 144.0;
+
+struct alignas(64) CellularOscillator {
+    double phase;      // Relativna faza u rotirajućem okviru (0 do 2PI)
+    double detuning;   // Odstupanje od bazne frekvencije (omega_i - BASE_FREQ)
+    double coupling;   // Koeficijent međusobne sprege
+};
+
+class PhaseRegenerationEngine {
+private:
+    std::vector<CellularOscillator> oscillators;
+    double tissue_integrity; // Indeks regeneracije (0.0 = degradacija, 1.0 = puna regeneracija)
+    double phase_coherence;  // Kuramoto parametar reda (0.0 do 1.0)
+
+public:
+    PhaseRegenerationEngine(std::size_t num_cells)
+        : tissue_integrity(0.5), phase_coherence(0.0) {
+        oscillators.resize(num_cells);
+        for (std::size_t i = 0; i < num_cells; ++i) {
+            double freq = BASE_FREQ + (static_cast<double>(i % 5) - 2.0) * 0.25;
+            oscillators[i] = {
+                (static_cast<double>(i) / num_cells) * TWO_PI,
+                freq - BASE_FREQ,
+                1.6
+            };
+        }
+    }
+
+    void step_evolution(double external_field_phase, double deltaTime) {
+        std::vector<double> next_phases(oscillators.size());
+        double sum_sin = 0.0;
+        double sum_cos = 0.0;
+
+        for (const auto& cell : oscillators) {
+            sum_sin += std::sin(cell.phase);
+            sum_cos += std::cos(cell.phase);
+        }
+
+        phase_coherence = std::sqrt(sum_sin * sum_sin + sum_cos * sum_cos) / oscillators.size();
+        double mean_phase = std::atan2(sum_sin, sum_cos);
+
+        for (std::size_t i = 0; i < oscillators.size(); ++i) {
+            double internal_sync = oscillators[i].coupling * std::sin(mean_phase - oscillators[i].phase);
+            double external_sync = (1.2 / PHI) * std::sin(external_field_phase - oscillators[i].phase);
+            double d_phase = oscillators[i].detuning + internal_sync + external_sync;
+
+            next_phases[i] = std::fmod(oscillators[i].phase + d_phase * deltaTime, TWO_PI);
+            if (next_phases[i] < 0.0) {
+                next_phases[i] += TWO_PI;
+            }
+        }
+
+        for (std::size_t i = 0; i < oscillators.size(); ++i) {
+            oscillators[i].phase = next_phases[i];
+        }
+
+        if (phase_coherence > 0.85) {
+            tissue_integrity += 0.015 * phase_coherence;
+        } else {
+            tissue_integrity -= 0.005 * (1.0 - phase_coherence);
+        }
+        tissue_integrity = std::max(0.0, std::min(1.0, tissue_integrity));
+    }
+
+    void report_state(int cycle) const {
+        std::cout << "[CIKLUS " << std::setw(3) << cycle << "] "
+                  << "Koherencija polja: " << std::fixed << std::setprecision(4) << phase_coherence << " | "
+                  << "Indeks regeneracije: " << tissue_integrity << "\n";
+    }
+
+    void report_graph(int cycle) const {
+        constexpr int width = 50; // Širina grafika u karakterima (0.0 .. 1.0)
+        int val_pos = static_cast<int>(std::max(0.0, std::min(1.0, phase_coherence)) * (width - 1));
+        int threshold_pos = static_cast<int>(0.85 * (width - 1));
+
+        std::cout << "[C" << std::setw(3) << cycle << "] "
+                  << std::fixed << std::setprecision(2) << phase_coherence << " |";
+
+        for (int i = 0; i < width; ++i) {
+            if (i == val_pos && i == threshold_pos) {
+                std::cout << '*'; // Pogodio/prešao prag 0.85
+            } else if (i == val_pos) {
+                std::cout << 'o'; // Trenutna vrednost koherencije
+            } else if (i == threshold_pos) {
+                std::cout << '|'; // Linija praga 0.85
+            } else if (i < val_pos) {
+                std::cout << '-'; // Trag linije do trenutne vrednosti
+            } else {
+                std::cout << ' ';
+            }
+        }
+
+        std::cout << "| reg:" << std::setprecision(2) << tissue_integrity << "\n";
+    }
+};
+
+} // namespace elvarion_biophysics
+
+int main() {
+    using namespace elvarion_biophysics;
+
+    PhaseRegenerationEngine engine(144);
+    double external_driver = 0.0;
+
+    std::cout << "--- POKRETANJE SIMULACIJE FAZNE REGENERACIJE ---\n";
+    for (int i = 1; i <= 150; ++i) {
+        engine.step_evolution(external_driver, 0.01);
+        if (i % 10 == 0) {
+            engine.report_graph(i);
+        }
+    }
+
+    return 0;
+}
