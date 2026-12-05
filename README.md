@@ -278,3 +278,27 @@ This benchmark complements the 30-seed Monte Carlo evaluation by isolating filte
    ```bash
    g++ -std=c++11 -O2 prsl_vs_kalman_30seeds.cpp -o duel30
    ./duel30
+
+   
+## Phase-Locked Resonance & Regime Transition Module (C++)
+
+This module simulates a network of 144 coupled oscillators in a rotating reference frame around a 144 Hz base frequency, using Kuramoto phase dynamics and a damping term scaled by the golden ratio ($\Phi$). The goal of the simulation is to show how the system moves from a low-coherence state into high phase coherence and how a non-linear coherence threshold (`0.85`) reverses the trend of a tracked state index (`tissue_integrity`).
+
+This code is a **numerical and dynamical model** for studying phase synchronization and regime transitions. The output reflects the behavior of the mathematical model in simulation and does not constitute proof of physical negentropy or biological regeneration without subsequent hardware-in-the-loop (HIL) or experimental testing.
+
+### Parameters and Observed Regimes
+
+| Parameter / Metric | Role in the Model | Value / Behavior in Run |
+| :--- | :--- | :--- |
+| Oscillator count (`N`) | Size of the coupled network in the rotating frame | `144` oscillators with small frequency detuning |
+| Base frequency | Reference point of the rotating frame | `144.0 Hz` (tracks relative phases and detuning) |
+| Field coherence (`r`) | Kuramoto order parameter (`0.0` to `1.0`) | Rises from `0.09` (C10) to `0.92` (C150) |
+| Regime threshold (`0.85`) | Non-linear trigger changing index update behavior | Crossed between C110 (`0.84`) and C120 (`0.87`) |
+| Damping ratio (`1.2 / PHI`) | Scales the external reference field coupling term | Stabilizes phase alignment alongside internal coupling (`1.6`) |
+| State index (`reg`) | Tracked metric (`0.0` to `1.0`) gated by the threshold | Drops to `0.22` (C110), then rises to `0.70` (C150) |
+
+### Conclusion and Next Steps
+
+The simulation shows that in a rotating reference frame, sufficient coupling and damping allow the oscillator network to cross the `0.85` coherence threshold and reverse the tracked index from decline to growth. The console plot with the `0.85` threshold marker makes the transition easy to inspect directly in a terminal without external dependencies.
+
+In the current version, the state index acts as a regime readout and does not feed back into oscillator parameters. Next steps for this module include adding phase noise, closing the feedback loop (so state changes affect coupling or resistance), and exporting metrics to CSV for further analysis.
