@@ -315,44 +315,48 @@ Instead of abstract claims, this module provides a reproducible local benchmark 
 * **Side-by-Side Falsifiability:** Benchmarks a standard digital PLL directly against Multi-Phi Lock on the same sample stream (`4096` samples, `4096 Hz` sample rate) with lock time, RMS error, and `dB` advantage printed in one compact report.
 
 ## Quick Build & Run
+
 ```bash
 g++ -O3 -march=native -ffast-math -std=c++17 multi_phi_lock.cpp -o multi_phi_lock
 ./multi_phi_lock
+```
 
-Why This Matters (Practical Potential)
+## Why This Matters (Practical Potential)
 
-    Fast DSP & Control-Loop Testbench: Zero heap allocations and a deterministic per-sample step make it straightforward to extract as a standalone header or module for periodic or multi-harmonic real-time signal processing.
+* **Fast DSP & Control-Loop Testbench:** Zero heap allocations and a deterministic per-sample step make it straightforward to extract as a standalone header or module for periodic or multi-harmonic real-time signal processing.
+* **Direct Path to HIL, Microcontrollers & DSP:** Clean math with no heavy external dependencies (beyond the standard library and `__rdtsc()` for x86 timing) makes porting to embedded C++ or wiring up a real input stream practical.
+* **Falsifiable Challenge via Reproducible Numbers:** Instead of endless theory debates, anyone skeptical can tweak parameters, change the seed, or load the CPU and compare dB noise compression, lock time, and residual error histograms on their own machine.
 
-    Direct Path to HIL, Microcontrollers & DSP: Clean math with no heavy external dependencies (beyond the standard library and __rdtsc() for x86 timing) makes porting to embedded C++ or wiring up a real input stream practical.
+### Measurable Metrics (`multi_phi_lock32seed.cpp`)
 
-    Falsifiable Challenge via Reproducible Numbers: Instead of endless theory debates, anyone skeptical can tweak parameters, change the seed, or load the CPU and compare dB noise compression, lock time, and residual error histograms on their own machine.
-
-### 📊 Measurable Metrics (`multi_phi_lock32seed.cpp`)
-
-🏆 **Seed Sweep Result:** **32 / 32 wins (`100.0%`)** over a standard digital PLL across 32 distinct noise seeds (`4096` samples per run @ `4096 Hz`, `zero-heap`, `alignas(32)`).
+**Seed Sweep Result:** **32 / 32 wins (`100.0%`)** over a standard digital PLL across 32 distinct noise seeds (`4096` samples per run @ `4096 Hz`, `zero-heap`, `alignas(32)`).
 
 | Metric | Single Seed (`20261205ULL`) | 32-Seed Sweep (Avg / Min..Max) | Takeaway |
 | :--- | :---: | :---: | :--- |
 | **Wins (Multi-Phi vs. PLL)** | — | **32 / 32 (100.0%)** | Consistent edge across every tested noise realization |
 | **SNR Advantage / Compression** | **+9.53 dB** | **+9.49 dB** (`+9.23 .. +9.62 dB`) | Cleaner output and strong residual noise suppression |
-| **Lock Time** | **5.37 ms** (vs. `17.33 ms`) | **5.54 ms** (`5.37 .. 7.08 ms`) | ~3× faster lock, with all 32/32 landing in the `0.00–100.00 ms` bin |
+| **Lock Time** | **5.37 ms** (vs. `17.33 ms`) | **5.54 ms** (`5.37 .. 7.08 ms`) | ~3x faster lock, with all 32/32 landing in the `0.00-100.00 ms` bin |
 | **Coherence (`r`)** | **1.000** | **1.000** (`1.000 .. 1.000`) | Tight phase lock across `89 / 144 / 233 Hz` harmonics |
 | **Hardware Cycles (`__rdtsc()`)** | `6569` avg / `93926` max | Measured per sample in `O(1)` step | Real cycle-level visibility on x86 hardware |
 
+---
 
 # Multi-Phi Cascade (`89 / 144 / 233 / 377 Hz`) — Bonus Module
 
 ## Introduction
+
 `MultiPhiCascade` is an experimental C++17 resonant cascade module designed to track and synthesize a four-harmonic signal (`89, 144, 233, and 377 Hz`) under heavy broadband noise. It is built for low latency, predictable execution with zero heap allocations (`Zero-Heap`), `alignas(32)` memory alignment, and per-sample cycle profiling via `RDTSC`.
 
 ## Architectural Basis
+
 * **Harmonic set and weights:** Four channels at `89 Hz`, `144 Hz`, `233 Hz`, and `377 Hz` weighted by `{0.34, 0.30, 0.21, 0.15}`.
-* **Sequential $\Phi$-attenuation:** Each harmonic's phase error passes through four cascaded $\Phi$-attenuation stages ($\Phi^{-1} \approx 0.618$) to dampen transient and random disturbances inside the loop.
+* **Sequential Phi-attenuation:** Each harmonic's phase error passes through four cascaded Phi-attenuation stages (`Phi^-1` approx `0.618`) to dampen transient and random disturbances inside the loop.
 * **Lock-aware damping (`lock_damp`):** Once a harmonic reaches high coherence (`>= 0.95`), loop gain is damped to reduce phase jitter and stabilize synthesis.
-* **Cascaded residual suppression:** The residual `in_s - syn` is further attenuated through $\Phi$-stages before output, while per-harmonic coherence is smoothed toward `1.000`.
-* **Deterministic execution:** Fixed-size `std::array` storage, `alignas(32)` structs, and $O(1)$ per-sample processing at `4096 Hz`.
+* **Cascaded residual suppression:** The residual `in_s - syn` is further attenuated through Phi-stages before output, while per-harmonic coherence is smoothed toward `1.000`.
+* **Deterministic execution:** Fixed-size `std::array` storage, `alignas(32)` structs, and `O(1)` per-sample processing at `4096 Hz`.
 
 ## Results (`4096 Hz`, `4096` samples, `32`-seed Monte Carlo sweep)
+
 * **Single seed (`20261205`):**
   * Output SNR: **`12.74 dB`** (vs. `-3.35 dB` raw input and `11.08 dB` for `Classic 4T PLL`)
   * SNR Gain: **`+16.08 dB`** (vs. `+14.43 dB` for `Classic 4T PLL`)
@@ -364,28 +368,32 @@ Why This Matters (Practical Potential)
   * Wins vs. `Classic 4T PLL`: **`31 / 32` (`96.9%`)**
   * Average SNR Gain: **`+15.48 dB`** (`+14.34 .. +16.93 dB`)
   * Average Lock time: **`1.23 ms`** (`1.22 .. 1.46 ms`)
-  * Average Coherence $r$: **`0.988`** (`0.974 .. 0.997`)
-  * Relative compression vs. PLL: **`+1.44 dB`** average (`-0.88 .. +3.53 dB`)[cite: 5]
+  * Average Coherence `r`: **`0.988`** (`0.974 .. 0.997`)
+  * Relative compression vs. PLL: **`+1.44 dB`** average (`-0.88 .. +3.53 dB`)
 
 ## Potential Applications
-* **Embedded DSP and real-time signal nodes:** Tracking multi-tone components and synthesizing a steady reference signal under strict memory limits and an $O(1)$ cycle budget.
-* **Experimental nonlinear feedback studies:** Comparing classical PI/PLL loops against cascaded $\Phi$-attenuation schedules across noise levels and observation windows.
+
+* **Embedded DSP and real-time signal nodes:** Tracking multi-tone components and synthesizing a steady reference signal under strict memory limits and an `O(1)` cycle budget.
+* **Experimental nonlinear feedback studies:** Comparing classical PI/PLL loops against cascaded Phi-attenuation schedules across noise levels and observation windows.
 * **Rapid prototyping in C++17 benchmarks:** Reusing the module as a standalone header (`multi_phi_cascade.hpp`) for testing lock speed, coherence, and cycle counts on x86/x86_64 targets.
 
-> **Scope Note:** These results come from a synthetic simulation (`4096 Hz`, `gauss(0.55)` noise) benchmarked against a baseline `ClassicMultiTonePll` model and are intended as an experimental repository bonus rather than a substitute for independent real-channel validation[cite: 5].
-
+> **Scope Note:** These results come from a synthetic simulation (`4096 Hz`, `gauss(0.55)` noise) benchmarked against a baseline `ClassicMultiTonePll` model and are intended as an experimental repository bonus rather than a substitute for independent real-channel validation.
 
 ### Multi-Phi Cascade (`residual_cascade.hpp` / benchmark)
-4-harmonic (`89 / 144 / 233 / 377 Hz`) cascade engine with sequential $\Phi$-attenuation, coherence tracking, and comparison against a classic 4-tone PLL, instrumented with `rdtsc` cycle counters and multi-seed sweeps.
+
+4-harmonic (`89 / 144 / 233 / 377 Hz`) cascade engine with sequential Phi-attenuation, coherence tracking, and comparison against a classic 4-tone PLL, instrumented with `rdtsc` cycle counters and multi-seed sweeps.
 
 **Build:**
+
 ```bash
 g++ -O3 -march=native -ffast-math -std=c++17 your_bench.cpp -o your_bench.exe
+```
 
+---
 
 # Adaptive Phi Cascade 56 (`adaptive_gate.cpp`)
 
-An experimental closed-loop benchmark for a 56-harmonic cascade (`55–1850 Hz`) with $\Phi$-attenuation, dynamic coherence tracking (`Coh`), residual adaptation, and impulse/burst gating on a noisy synthetic signal.
+An experimental closed-loop benchmark for a 56-harmonic cascade (`55-1850 Hz`) with Phi-attenuation, dynamic coherence tracking (`Coh`), residual adaptation, and impulse/burst gating on a noisy synthetic signal.
 
 ## Benchmark Results (32 seeds, base seed `20261205`)
 
@@ -400,21 +408,22 @@ An experimental closed-loop benchmark for a 56-harmonic cascade (`55–1850 Hz`)
 * **Performance and runtime:**
   * RDTSC avg cycles per sample: **24,910**
   * RDTSC max cycle: **349,786**
-  * Total process runtime: **~1.31 s**[cite: 1, 2]
+  * Total process runtime: **~1.31 s**
 
 ## What Is Confirmed vs. What Remains
 
 * **Strengths:** High coherence (`1.000` across `32/32` seeds), fast lock response (`0.75 ms` average, `30/32` under `0.8 ms`), and an average SNR gain above `18 dB` (`19.08 dB`) with closed-loop feedback and burst gating.
-* **Limitations:** The `>18 dB` threshold currently clears `18/32` seeds (14 seeds remain below `18 dB`), and an average load of `~24.9k` cycles per sample with a peak near `~350k` makes this an exploratory research benchmark rather than a production-ready RTOS implementation without further optimization and target hardware profiling[cite: 1, 2].
+* **Limitations:** The `>18 dB` threshold currently clears `18/32` seeds (14 seeds remain below `18 dB`), and an average load of `~24.9k` cycles per sample with a peak near `~350k` makes this an exploratory research benchmark rather than a production-ready RTOS implementation without further optimization and target hardware profiling.
 
 ## Potential and Application Areas
 
 * **Multi-tone / harmonic signal tracking:** Tracking complex multi-harmonic signals in the presence of background noise and periodic impulse disturbances.
 * **Adaptive noise suppression and burst gating:** Testing control strategies that reduce residual leakage and adaptation speed as coherence rises, while temporarily protecting loop stability during sudden bursts (`burst_gate`).
 * **Nonlinear and cascaded DSP / control experiments:** Exploring phase, frequency, error-integrator, and coherence coupling in a closed loop, as well as comparing against baseline PLL or reference structures.
-* **Numerical and cycle-level benchmarking (`RDTSC`):** Measuring average and peak per-sample cycle counts (`avg` vs. `max`) to spot bottlenecks and branching overhead before any embedded or real-time porting[cite: 1, 2].
+* **Numerical and cycle-level benchmarking (`RDTSC`):** Measuring average and peak per-sample cycle counts (`avg` vs. `max`) to spot bottlenecks and branching overhead before any embedded or real-time porting.
 
 ## Build (64-bit C++17)
 
 ```bash
 g++ -O3 -march=native -ffast-math -std=c++17 adaptive_gate.cpp -o adaptive_gate.exe
+```
