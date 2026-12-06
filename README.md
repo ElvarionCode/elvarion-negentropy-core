@@ -381,3 +381,40 @@ Why This Matters (Practical Potential)
 **Build:**
 ```bash
 g++ -O3 -march=native -ffast-math -std=c++17 your_bench.cpp -o your_bench.exe
+
+
+# Adaptive Phi Cascade 56 (`adaptive_gate.cpp`)
+
+An experimental closed-loop benchmark for a 56-harmonic cascade (`55–1850 Hz`) with $\Phi$-attenuation, dynamic coherence tracking (`Coh`), residual adaptation, and impulse/burst gating on a noisy synthetic signal.
+
+## Benchmark Results (32 seeds, base seed `20261205`)
+
+* **Single seed (`20261205`):**
+  * SNR Gain: **20.08 dB**
+  * Lock time: **0.73 ms**
+  * Coherence (avg/min): **1.000 / 1.000**
+* **Sweep (32 seeds):**
+  * SNR Gain avg (min..max): **19.08 dB** (`14.66 .. 27.58 dB`) — `>18 dB` hits: **18/32**
+  * Lock time avg (min..max): **0.75 ms** (`0.73 .. 0.98 ms`) — `<0.8 ms` hits: **30/32**
+  * Coherence avg (min..max): **1.000** (`1.000 .. 1.000`) — `>=0.995` hits: **32/32**
+* **Performance and runtime:**
+  * RDTSC avg cycles per sample: **24,910**
+  * RDTSC max cycle: **349,786**
+  * Total process runtime: **~1.31 s**[cite: 1, 2]
+
+## What Is Confirmed vs. What Remains
+
+* **Strengths:** High coherence (`1.000` across `32/32` seeds), fast lock response (`0.75 ms` average, `30/32` under `0.8 ms`), and an average SNR gain above `18 dB` (`19.08 dB`) with closed-loop feedback and burst gating.
+* **Limitations:** The `>18 dB` threshold currently clears `18/32` seeds (14 seeds remain below `18 dB`), and an average load of `~24.9k` cycles per sample with a peak near `~350k` makes this an exploratory research benchmark rather than a production-ready RTOS implementation without further optimization and target hardware profiling[cite: 1, 2].
+
+## Potential and Application Areas
+
+* **Multi-tone / harmonic signal tracking:** Tracking complex multi-harmonic signals in the presence of background noise and periodic impulse disturbances.
+* **Adaptive noise suppression and burst gating:** Testing control strategies that reduce residual leakage and adaptation speed as coherence rises, while temporarily protecting loop stability during sudden bursts (`burst_gate`).
+* **Nonlinear and cascaded DSP / control experiments:** Exploring phase, frequency, error-integrator, and coherence coupling in a closed loop, as well as comparing against baseline PLL or reference structures.
+* **Numerical and cycle-level benchmarking (`RDTSC`):** Measuring average and peak per-sample cycle counts (`avg` vs. `max`) to spot bottlenecks and branching overhead before any embedded or real-time porting[cite: 1, 2].
+
+## Build (64-bit C++17)
+
+```bash
+g++ -O3 -march=native -ffast-math -std=c++17 adaptive_gate.cpp -o adaptive_gate.exe
