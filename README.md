@@ -373,3 +373,11 @@ Why This Matters (Practical Potential)
 * **Rapid prototyping in C++17 benchmarks:** Reusing the module as a standalone header (`multi_phi_cascade.hpp`) for testing lock speed, coherence, and cycle counts on x86/x86_64 targets.
 
 > **Scope Note:** These results come from a synthetic simulation (`4096 Hz`, `gauss(0.55)` noise) benchmarked against a baseline `ClassicMultiTonePll` model and are intended as an experimental repository bonus rather than a substitute for independent real-channel validation[cite: 5].
+
+
+### Multi-Phi Cascade (`residual_cascade.hpp` / benchmark)
+4-harmonic (`89 / 144 / 233 / 377 Hz`) cascade engine with sequential $\Phi$-attenuation, coherence tracking, and comparison against a classic 4-tone PLL, instrumented with `rdtsc` cycle counters and multi-seed sweeps.
+
+**Build:**
+```bash
+g++ -O3 -march=native -ffast-math -std=c++17 your_bench.cpp -o your_bench.exe
